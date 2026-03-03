@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои задачи</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>📋 Список задач</h1>
+        
+        <div class="add-task">
+            <input type="text" id="taskInput" placeholder="Введите новую задачу...">
+            <button onclick="addTask()">Добавить</button>
+        </div>
+
+        <div class="filters">
+            <button onclick="filterTasks('all')" class="active" id="filterAll">Все</button>
+            <button onclick="filterTasks('active')" id="filterActive">Активные</button>
+            <button onclick="filterTasks('completed')" id="filterCompleted">Выполненные</button>
+        </div>
+
+        <ul id="taskList"></ul>
+    </div>
+
+    <script>
+        let currentFilter = 'all';
+
+        // Загрузка задач при открытии страницы
+        document.addEventListener('DOMContentLoaded', loadTasks);
+
+        // Загрузка задач с сервера
+        async function loadTasks() {
+            try {
+                const response = await fetch('/api/tasks');
+                const tasks = await response.json();
+                displayTasks(tasks);
+            } catch (error) {
+                console.error('Ошибка загрузки:', error);
+            }
+        }
+
+        // Отображение задач
+        function displayTasks(tasks) {
+            const taskList = document.getElementById('taskList');
+            taskList.innerHTML = '';
+
+            const filteredTasks = tasks.filter(task => {
+                if (currentFilter === 'active') return !task.completed;
+                if (currentFilter === 'completed') return task.completed;
+                return true;
+            });
+
+            if (filteredTasks.length === 0) {
+                taskList.innerHTML = '<li class="empty-message">Задач пока нет</li>';
+                return;
+            }
+
+            filteredTasks.forEach(task => {
+                const li = document.createElement('li');
+                li.className = task.completed ? 'completed' : '';
+                
+                li.innerHTML = `
+                    <input type="checkbox" ${task.completed ? 'checked' : ''} 
+                           onchange="toggleTask(${task.id}, this.checked)">
+                    <span>${task.title}</span>
+                    <button onclick="deleteTask(${task.id})" class="delete-btn">✕</button>
+                `;
+                
+                taskList.appendChild(li);
+            });
+        }
+
+        // Добавление новой задачи
+        async function addTask() {
+            const input = document.getElementById('taskInput');
+            const title = input.value.trim();
+
+            if (!title) {
+                alert('Введите название задачи');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/tasks', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({title: title})
+                });
+
+                if (response.ok) {
+                    input.value = '';
+                    loadTasks();
+                }
+            } catch (error) {
+                console.error('Ошибка добавления:', error);
+            }
+        }
+
+        // Переключение статуса задачи
+        async function toggleTask(id, completed) {
+            try {
+                await fetch(`/api/tasks/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({completed: completed})
+                });
+                loadTasks();
+            } catch (error) {
+                console.error('Ошибка обновления:', error);
+            }
+        }
+
+        // Удаление задачи
+        async function deleteTask(id) {
+            if (!confirm('Удалить задачу?')) return;
+
+            try {
+                await fetch(`/api/tasks/${id}`, {
+                    method: 'DELETE'
+                });
+                loadTasks();
+            } catch (error) {
+                console.error('Ошибка удаления:', error);
+            }
+        }
+
+        // Фильтрация задач
+        function filterTasks(filter) {
+            currentFilter = filter;
+            
+            // Обновление активной кнопки
+            document.querySelectorAll('.filters button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(`filter${filter.charAt(0).toUpperCase() + filter.slice(1)}`).classList.add('active');
+            
+            loadTasks();
+        }
+
+        // Добавление задачи по Enter
+        document.getElementById('taskInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                addTask();
+            }
+        });
+    </script>
+</body>
+</html>
